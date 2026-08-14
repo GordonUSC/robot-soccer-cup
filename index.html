@@ -393,11 +393,63 @@ m = max(1, max(|fl|,|fr|,|rl|,|rr|));  fl/=m; fr/=m; rl/=m; rr/=m;</code></pre>
     <li><strong>Stuck detection.</strong> Commanded speed high, and yet nothing in the frame is changing. You are against a wall or on another robot. Reverse and rotate 90°. Without this, one bad contact ends your match at minute two.</li>
     <li><strong>Goal-side positioning.</strong> In a 1v1, "defense" just means being between the ball and your own goal. If the ball is in your defensive third, approach it from the goal side rather than the nearest side. It costs half a second and it means every touch you make pushes the ball the right way.</li>
   </ul>
+
+  <div class="edge" style="border-color:var(--gold); background:color-mix(in oklab, var(--gold) 8%, var(--paper-2))">
+    <span class="tag" style="color:var(--gold)">Stop. Solve this before anything else in this section.</span>
+    <p><strong>Which goal is yours?</strong> A robot that chases a ball perfectly and does not know which way to shoot scores own goals, and it will do it in front of a crowd. This is the oldest failure in junior robot soccer and it is the thing most likely to actually end your day.</p>
+    <p>Rotate a few times chasing a loose ball and every sense of direction you had is gone. Pick one of these in the first hour and commit:</p>
+    <ul class="plain">
+      <li><strong>Best: an IMU heading, zeroed at kickoff.</strong> If there is any accelerometer or gyro on the chassis, or you can reach one over Qwiic, take the heading at kickoff as "attacking direction" and never trust dead reckoning again. Cheap, robust, five minutes of code.</li>
+      <li><strong>Good: detect the goal.</strong> If the goals are different colors, add a second class to your model, or a second HSV threshold. Now you look up, see your target, and orient. This costs training data but it is self-correcting.</li>
+      <li><strong>Workable: the wall.</strong> Use the ultrasonic sensor to find the long axis of the field and infer direction from it.</li>
+      <li><strong>Never: assume you have not rotated.</strong> You have.</li>
+    </ul>
+    <p>Ask the organizers question 2 and question 8 with this specifically in mind: <em>are the goals different colors, and is there anything on the field I am allowed to use as a landmark?</em></p>
+  </div>
+</section>
+
+<!-- ============ OPPONENT ============ -->
+<section id="opponent">
+  <div class="eyebrow">06 · The other robot</div>
+  <h2>There is someone else on the field</h2>
+  <p>Everything above treats the pitch as empty. It is not. It is 1v1, which means roughly half of what goes wrong today will be caused by the other robot, and almost nobody writes code for that until it has already cost them a match.</p>
+
+  <h3>You have an ultrasonic sensor. Give it a job.</h3>
+  <p>The miniAuto ships with an <strong>ultrasonic distance sensor</strong> and a <strong>4-channel line follower</strong> array. Most teams will never wire either one in, because they are focused on the camera. Both are nearly free and both close real gaps.</p>
+  <ul class="plain">
+    <li><strong>Ultrasonic as a veto.</strong> Something solid closer than about 15 cm that is not the ball means an obstacle. Do not stop, because stopping loses you the ball. <strong>Strafe around it</strong>, which you can do and a tank-drive robot cannot. This is the second place mecanum quietly wins you a match.</li>
+    <li><strong>Line follower as an edge detector.</strong> If the field has boundary or goal-area markings, that array tells you where you are without any vision at all. Even if there are no lines, downward-facing IR gives you a floor-versus-not signal, which catches the moment you have climbed onto something.</li>
+    <li><strong>The vision blind spot.</strong> Your camera cannot see the ball once the ball is directly under the front bumper. Every one of these robots has a dead zone. Know how deep yours is, then trust the last known bearing and commit through it rather than declaring the ball lost.</li>
+  </ul>
+
+  <div class="edge">
+    <span class="tag">Script the kickoff. Nobody else will.</span>
+    <p>Every match starts from a known configuration: known start position, ball in a known spot, whistle at a known moment. That is the one moment all day where you have <strong>perfect information</strong>, and perfect information should never be handed to a general-purpose search behavior.</p>
+    <p>Hard-code the first two seconds. Drive the known line to the ball at full speed and strike, before the state machine ever runs. In a field of robots that all boot into SEARCH and spend three seconds finding a ball sitting right in front of them, an opening play is close to a free goal, and it is fifteen lines of code.</p>
+    <p>Then, and only then, hand control to the state machine.</p>
+  </div>
+
+  <h3>Confidence needs hysteresis, or your robot will stutter</h3>
+  <p>A single confidence threshold makes the robot flicker between SEARCH and APPROACH on every marginal frame, and a flickering robot moves in jerks and covers no ground. Use two thresholds, the way a thermostat does:</p>
+  <ul class="plain">
+    <li><strong>Acquire at high confidence,</strong> around 0.6. Be sure before you commit.</li>
+    <li><strong>Keep tracking at low confidence,</strong> around 0.3. Once you have it, hold on.</li>
+    <li><strong>Only declare it lost after several consecutive empty frames,</strong> not one. Three to five is a good starting point.</li>
+  </ul>
+  <p>The same principle applies to the state machine as a whole: put a minimum dwell time on each state, roughly 200 ms, so it cannot oscillate between two states faster than the robot can physically respond.</p>
+
+  <h3>Tournament math, which changes your battery plan</h3>
+  <p>Thirty-two teams, single elimination, is <strong>five wins to the title</strong>. Five-minute matches, plus a redemption bracket, plus setup between rounds. So plan for the robot to play something like <strong>twenty-five to forty minutes of live football between 4pm and 6pm</strong>, not five.</p>
+  <ul class="plain">
+    <li><strong>Test one full scrimmage on a half-charged pack.</strong> A robot that behaves differently at 60% is a robot you have not tested. Motors sag before logic does, so it will feel sluggish and turn wide, and it will do that in the semifinal.</li>
+    <li><strong>Charge between every round,</strong> without exception, even when it seems unnecessary.</li>
+    <li><strong>Watch the heat.</strong> A quad-core A53 at 2 GHz running vision continuously gets warm, and a warm SoC throttles, and a throttled SoC drops frame rate, and a lower frame rate is a slower robot. If you can drop the camera resolution and keep the same detection quality, do it. Frames matter more than pixels here.</li>
+  </ul>
 </section>
 
 <!-- ============ QUESTIONS ============ -->
 <section id="questions">
-  <div class="eyebrow">06 · Reconnaissance</div>
+  <div class="eyebrow">07 · Reconnaissance</div>
   <h2>Eight questions, asked at 9:15</h2>
   <p>Ask these of an organizer before the talks start, while they are still relaxed. Write the answers down. Every one of them changes a design decision, and every one is free.</p>
   <ol class="q">
@@ -414,7 +466,7 @@ m = max(1, max(|fl|,|fr|,|rl|,|rr|));  fl/=m; fr/=m; rl/=m; rr/=m;</code></pre>
 
 <!-- ============ ROLES ============ -->
 <section id="roles">
-  <div class="eyebrow">07 · The team</div>
+  <div class="eyebrow">08 · The team</div>
   <h2>Four roles, no crowding</h2>
   <p>The failure mode of every hackathon team is four people around one laptop watching one person type. Claim these out loud in the first ten minutes and re-check at 1pm.</p>
 
@@ -425,16 +477,21 @@ m = max(1, max(|fl|,|fr|,|rl|,|rr|));  fl/=m; fr/=m; rl/=m; rr/=m;</code></pre>
     <div class="card"><span class="tag">Role 04</span><h3>Coach</h3><p>Owns the rules, the clock, the celebration, the questions to organizers, and the call to cut a feature. Does not type. Sees the whole board. <a href="./gordon.html">This is Gordon's seat.</a></p></div>
   </div>
 
+  <div class="warn"><p><strong>Fewer than four people?</strong> Collapse in this order. Field folds into Coach first, because the coach is already watching. Then Drive and Vision merge last, because those two genuinely cannot be one person before lunch. A team of two is Drive plus Vision, and the coaching happens out loud between them every ninety minutes instead of in a dedicated head.</p></div>
+
   <div class="warn"><p><strong>One shared rule.</strong> Nobody edits the same file as anybody else. Agree on the interface between vision and drive in the first hour, in writing, and then work behind it independently. The interface here is three numbers: bearing, size, confidence. That is the whole contract and it fits on a sticky note.</p></div>
 </section>
 
 <!-- ============ FAILURE ============ -->
 <section id="fail">
-  <div class="eyebrow">08 · Pre-mortem</div>
+  <div class="eyebrow">09 · Pre-mortem</div>
   <h2>How this goes wrong</h2>
   <p>Written now, at full calm, so that at 3pm you recognise it instead of discovering it.</p>
   <ul class="check">
+    <li><strong>You score an own goal on live video.</strong> The robot never knew which way was forward. Mitigation: solve orientation in the first hour, section 05. This is the one that will actually happen.</li>
     <li><strong>You spent all day on the model and never made the robot move well.</strong> The most common failure at AI events. Mitigation: the noon floor checkpoint is not negotiable.</li>
+    <li><strong>The opponent parks on the ball and your robot pushes uselessly for four minutes.</strong> Mitigation: ultrasonic veto plus strafe-around, section 06. You can go sideways. They probably cannot.</li>
+    <li><strong>Your robot spends the first three seconds of every match searching for a ball sitting directly in front of it.</strong> Mitigation: the scripted kickoff.</li>
     <li><strong>The model works on your table and fails on the field.</strong> Different light, different background, different distances. Mitigation: collect on the field, at two different times of day.</li>
     <li><strong>One wheel is wired backwards and you find out at 4pm.</strong> Mitigation: verify each wheel individually at 11am, before anything else is layered on top.</li>
     <li><strong>The robot pins the ball on the wall and the match dies 0-0.</strong> Mitigation: the RECOVER state and the 2-second contact timer.</li>
