@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Match Plan · AI LA × Qualcomm Robot Soccer Cup</title>
+<meta name="description" content="A one-day match plan for the AI LA × Qualcomm Robot Soccer Cup: hardware, vision, drive, state machine, clock, and the rules read that wins ties.">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{
+  --ink:#12233F;          /* tournament ink */
+  --ink-2:#3A5070;
+  --paper:#F2F0EC;
+  --paper-2:#FFFFFF;
+  --rule:#C9C4BB;
+  --spot:#E2452B;         /* second plate: vermillion */
+  --spot-2:#B32E19;
+  --pitch:#0F6B3E;
+  --gold:#D89C1E;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --maxw:56rem;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --ink:#EDEAE4; --ink-2:#A9B4C6; --paper:#0E1520; --paper-2:#16202E; --rule:#2C3A4E; --spot:#FF6B4F; --spot-2:#FF8B72; --pitch:#3FBF7C; --gold:#F0BE4B; }
+}
+:root[data-theme="dark"]{ --ink:#EDEAE4; --ink-2:#A9B4C6; --paper:#0E1520; --paper-2:#16202E; --rule:#2C3A4E; --spot:#FF6B4F; --spot-2:#FF8B72; --pitch:#3FBF7C; --gold:#F0BE4B; }
+:root[data-theme="light"]{ --ink:#12233F; --ink-2:#3A5070; --paper:#F2F0EC; --paper-2:#FFFFFF; --rule:#C9C4BB; --spot:#E2452B; --spot-2:#B32E19; --pitch:#0F6B3E; --gold:#D89C1E; }
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:var(--sans); font-size:17px; line-height:1.55;
+  -webkit-text-size-adjust:100%;
+  overflow-x:hidden;
+}
+.wrap{max-width:var(--maxw); margin:0 auto; padding:0 1.15rem}
+h1,h2,h3{line-height:1.05; margin:0; text-wrap:balance; letter-spacing:-0.02em}
+p{margin:0 0 .85rem; text-wrap:pretty}
+a{color:var(--spot); text-underline-offset:3px}
+
+/* ---- masthead ---- */
+.mast{border-bottom:3px solid var(--ink); padding:1.6rem 0 1rem; margin-bottom:0}
+.kicker{font-family:var(--mono); font-size:.68rem; letter-spacing:.22em; text-transform:uppercase; color:var(--spot); font-weight:700}
+.mast h1{font-size:clamp(2.5rem,11vw,5rem); font-weight:800; margin:.4rem 0 .5rem; text-transform:uppercase}
+.mast h1 em{font-style:normal; color:var(--spot); display:block}
+.dek{font-size:1.02rem; color:var(--ink-2); max-width:38rem; margin:0}
+.stamp{display:inline-block; font-family:var(--mono); font-size:.66rem; letter-spacing:.14em; text-transform:uppercase;
+  border:1.5px solid var(--ink); padding:.28rem .5rem; margin-top:.9rem; color:var(--ink)}
+
+/* ---- section ---- */
+section{padding:2.2rem 0; border-bottom:1px solid var(--rule)}
+.eyebrow{font-family:var(--mono); font-size:.66rem; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-2); display:flex; align-items:center; gap:.6rem; margin-bottom:.6rem}
+.eyebrow::after{content:""; flex:1; height:1px; background:var(--rule)}
+h2{font-size:clamp(1.5rem,5.2vw,2.15rem); font-weight:800; margin-bottom:.7rem; text-transform:uppercase}
+h3{font-size:1.06rem; font-weight:750; margin:1.4rem 0 .4rem}
+
+/* ---- the one-liner ---- */
+.thesis{background:var(--ink); color:var(--paper); padding:1.4rem 1.15rem; margin:0 -1.15rem}
+.thesis .in{max-width:var(--maxw); margin:0 auto}
+.thesis p{font-size:clamp(1.15rem,4.4vw,1.5rem); font-weight:700; line-height:1.28; margin:0; letter-spacing:-0.015em}
+.thesis span{color:var(--spot-2)}
+@media (prefers-color-scheme: dark){ .thesis{background:var(--paper-2)} .thesis span{color:var(--spot)} }
+:root[data-theme="dark"] .thesis{background:var(--paper-2)} :root[data-theme="dark"] .thesis span{color:var(--spot)}
+
+/* ---- clock rail ---- */
+.clock{list-style:none; padding:0; margin:1rem 0 0}
+.clock li{display:grid; grid-template-columns:4.4rem 1fr; gap:.85rem; padding:.9rem 0; border-top:1px solid var(--rule)}
+.clock li:first-child{border-top:2px solid var(--ink)}
+.time{font-family:var(--mono); font-size:.82rem; font-weight:700; color:var(--spot); padding-top:.12rem; font-variant-numeric:tabular-nums}
+.what{font-weight:750; margin:0 0 .15rem; font-size:1rem}
+.why{margin:0; color:var(--ink-2); font-size:.92rem}
+.clock li.hot{background:color-mix(in oklab, var(--spot) 9%, transparent); margin:0 -.6rem; padding-left:.6rem; padding-right:.6rem}
+
+/* ---- cards ---- */
+.grid{display:grid; gap:.9rem; margin-top:1rem}
+@media(min-width:40rem){ .grid.two{grid-template-columns:1fr 1fr} }
+.card{background:var(--paper-2); border:1px solid var(--rule); padding:1.05rem}
+.card h3{margin-top:0}
+.card .tag{font-family:var(--mono); font-size:.62rem; letter-spacing:.16em; text-transform:uppercase; color:var(--spot); font-weight:700; display:block; margin-bottom:.35rem}
+
+/* ---- role cards ---- */
+.role{border-left:4px solid var(--spot); padding-left:.9rem; margin:1.1rem 0}
+.role h3{margin:0 0 .2rem}
+.role .who{font-family:var(--mono); font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-2)}
+
+/* ---- checklist ---- */
+ul.check{list-style:none; padding:0; margin:.6rem 0}
+ul.check li{position:relative; padding:.42rem 0 .42rem 1.9rem; border-bottom:1px dotted var(--rule); font-size:.96rem}
+ul.check li::before{content:""; position:absolute; left:0; top:.62rem; width:1.05rem; height:1.05rem; border:1.5px solid var(--ink-2)}
+ul.check li:last-child{border-bottom:0}
+
+ol.steps{padding-left:1.2rem; margin:.6rem 0}
+ol.steps li{margin:.4rem 0; font-size:.96rem}
+ul.plain{padding-left:1.15rem; margin:.5rem 0}
+ul.plain li{margin:.32rem 0; font-size:.96rem}
+
+/* ---- code ---- */
+pre{background:var(--ink); color:#EDEAE4; padding:.9rem 1rem; overflow-x:auto; font-family:var(--mono); font-size:.78rem; line-height:1.5; margin:.7rem 0; border-radius:2px}
+@media (prefers-color-scheme: dark){ pre{background:#080D15; border:1px solid var(--rule)} }
+:root[data-theme="dark"] pre{background:#080D15; border:1px solid var(--rule)}
+pre .c{color:#8FA3BE}
+pre .k{color:#FF9E7D}
+code{font-family:var(--mono); font-size:.86em; background:color-mix(in oklab, var(--ink) 8%, transparent); padding:.1rem .3rem}
+pre code{background:none; padding:0; font-size:1em}
+
+/* ---- spec table ---- */
+.spec{width:100%; border-collapse:collapse; margin:.7rem 0; font-size:.9rem}
+.spec th,.spec td{text-align:left; padding:.5rem .5rem .5rem 0; border-bottom:1px solid var(--rule); vertical-align:top}
+.spec th{font-family:var(--mono); font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); font-weight:700; width:9.5rem}
+.scroller{overflow-x:auto; -webkit-overflow-scrolling:touch}
+
+/* ---- callout ---- */
+.edge{border:2px solid var(--spot); padding:1rem 1.05rem; margin:1.2rem 0; background:color-mix(in oklab, var(--spot) 6%, var(--paper-2))}
+.edge .tag{font-family:var(--mono); font-size:.63rem; letter-spacing:.18em; text-transform:uppercase; color:var(--spot); font-weight:800; display:block; margin-bottom:.35rem}
+.edge p:last-child{margin-bottom:0}
+
+.warn{border-left:4px solid var(--gold); background:color-mix(in oklab, var(--gold) 9%, var(--paper-2)); padding:.85rem 1rem; margin:1.1rem 0; font-size:.93rem}
+.warn strong{color:var(--ink)}
+.warn p:last-child{margin-bottom:0}
+
+/* ---- questions ---- */
+.q{counter-reset:q; list-style:none; padding:0; margin:.8rem 0}
+.q li{counter-increment:q; position:relative; padding:.7rem 0 .7rem 2.6rem; border-bottom:1px solid var(--rule); font-size:.97rem}
+.q li::before{content:counter(q); position:absolute; left:0; top:.6rem; font-family:var(--mono); font-size:.8rem; font-weight:800; color:var(--paper); background:var(--spot); width:1.7rem; height:1.7rem; display:grid; place-items:center}
+
+/* ---- footer ---- */
+footer{padding:2rem 0 3.5rem; color:var(--ink-2); font-size:.85rem}
+footer a{color:var(--spot)}
+.nav{display:flex; gap:.5rem; flex-wrap:wrap; margin:1.2rem 0 0}
+.nav a{font-family:var(--mono); font-size:.7rem; letter-spacing:.1em; text-transform:uppercase; text-decoration:none; border:1.5px solid var(--ink); color:var(--ink); padding:.5rem .75rem; font-weight:700}
+.nav a.on{background:var(--spot); border-color:var(--spot); color:#fff}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="mast">
+    <div class="kicker">AI LA × Qualcomm · Robot Soccer Cup</div>
+    <h1>The Match<em>Plan</em></h1>
+    <p class="dek">One day. One robot. Thirty-two teams, single elimination, five-minute matches. This is how you get from a box of parts at 9am to a trophy at 6pm, in the order the clock demands it.</p>
+    <div class="stamp">Prepared for Gordon Bellamy · Aug 14 2026</div>
+    <nav class="nav">
+      <a href="./" class="on">Match Plan</a>
+      <a href="./gordon.html">Gordon's Card</a>
+    </nav>
+  </header>
+</div>
+
+<div class="thesis"><div class="in wrap" style="padding:0 1.15rem">
+  <p>The best robot does not win this. <span>The most reliable robot wins this.</span> Forty percent conversion that never crashes beats seventy percent that dies in the quarterfinal.</p>
+</div></div>
+
+<div class="wrap">
+
+<!-- ============ THE READ ============ -->
+<section id="read">
+  <div class="eyebrow">01 · The read</div>
+  <h2>Four things in the rules that most teams will miss</h2>
+  <p>Everyone in that room is going to spend the day making a robot see a ball. That is the obvious problem, so it is the crowded problem. The edges are in the format, and the format was published in the invite.</p>
+
+  <div class="edge">
+    <span class="tag">Edge 01 · The tiebreak is a strategy, not a footnote</span>
+    <p>The rules say ties are broken by <strong>ball touches</strong>, as a measure of "hustle." Beginner robot soccer produces a great many 0-0 matches. That means the touch count is not the tiebreak, it is <em>the second scoreboard</em>, and it is the one you are far more likely to be judged on.</p>
+    <p>So: build a <strong>TOUCH mode</strong>. When the clock is under sixty seconds and the score is level, stop trying to score. Switch the strike behavior from one long push to repeated short taps and stay glued to the ball. Ten controlled contacts beat one heroic shot that misses.</p>
+  </div>
+
+  <div class="edge">
+    <span class="tag">Edge 02 · Celebrations are worth points and the board already has a screen</span>
+    <p>"Bonus points for goal celebrations." The UNO Q ships with an <strong>8 × 13 LED matrix and 4 RGB LEDs on the board itself</strong>. No extra hardware, no wiring, no shopping.</p>
+    <p>Write the celebration in the first hour while the hardware person is still unboxing. Fifteen minutes of work for a scored category nobody else will get to, because at 3pm every other team will be debugging vision. <strong>Bank the guaranteed points early.</strong> That is the oldest rule in tournament play.</p>
+  </div>
+
+  <div class="edge">
+    <span class="tag">Edge 03 · The redemption bracket changes your risk posture</span>
+    <p>Knocked out in the first couple of rounds and there is a redemption bracket. So an early loss is survivable and a late loss is not. Play the <strong>experimental config early</strong> when a loss is cheap, and lock the <strong>boring reliable config</strong> for the later rounds when it isn't. Most teams do exactly the opposite: cautious early, desperate late.</p>
+  </div>
+
+  <div class="edge">
+    <span class="tag">Edge 04 · Mecanum wheels are a tactic, not a spec</span>
+    <p>The miniAuto runs <strong>mecanum wheels</strong>: 360° omnidirectional, holonomic. You can move sideways without turning. Almost every team will code this like a car, because that is the mental model everyone has, and a car has to turn to change direction.</p>
+    <p>You do not. You can hold the camera locked on the ball while <strong>strafing</strong> to line the shot up. That is the single largest software advantage sitting on the table, it costs one function, and it is invisible until the moment it wins a match.</p>
+  </div>
+</section>
+
+<!-- ============ THE CLOCK ============ -->
+<section id="clock">
+  <div class="eyebrow">02 · The clock</div>
+  <h2>Run of play</h2>
+  <p>The published agenda is nine hours long and only two of them are the tournament. The other seven decide it. The rule underneath this schedule: <strong>you are never allowed to be without a working robot.</strong> Every step upgrades something that already runs.</p>
+
+  <ul class="clock">
+    <li>
+      <div class="time">9:00</div>
+      <div><p class="what">Check in. Split immediately.</p>
+      <p class="why">Do not all stand at the coffee together. One person claims the hardware, one claims the laptop and gets App Lab installed and updated, one goes and finds an organizer.</p></div>
+    </li>
+    <li class="hot">
+      <div class="time">9:15</div>
+      <div><p class="what">Ask the eight questions. Before the talks.</p>
+      <p class="why">The list is in section 06. This is the highest-value fifteen minutes of the entire day and the window closes once the organizers get busy. Whoever asks gets to design against the real rules instead of the assumed ones.</p></div>
+    </li>
+    <li>
+      <div class="time">10:00</div>
+      <div><p class="what">Kick-off talks. One listener, three builders.</p>
+      <p class="why">Unless attendance is required, send one person to take notes and keep the other three unboxing. If it is required, the note-taker's job is to write down every number the speakers say: field size, ball color, frame rate, latency budget.</p></div>
+    </li>
+    <li>
+      <div class="time">11:00</div>
+      <div><p class="what">Hour one: make it move. No AI yet.</p>
+      <p class="why">Motors, signs, and directions. Get the robot to strafe left, strafe right, rotate, and stop on command. Verify each wheel's direction individually. Half of all mecanum bugs are one wheel wired backwards, and you want to find that now, not at 4pm.</p></div>
+    </li>
+    <li>
+      <div class="time">11:45</div>
+      <div><p class="what">Camera stream up. Celebration animation done.</p>
+      <p class="why">Get a live frame out of the camera and onto a screen. In parallel, the fourth person writes the LED-matrix goal celebration and it is finished and never touched again.</p></div>
+    </li>
+    <li class="hot">
+      <div class="time">12:15</div>
+      <div><p class="what">THE FLOOR: color-threshold ball chase working.</p>
+      <p class="why">No machine learning. Straight HSV threshold on the ball's color, find the biggest blob, drive at its centroid. This is unglamorous and it is the most important checkpoint of the day. From this moment on you have a robot that can enter a match and score. Everything after is upside.</p></div>
+    </li>
+    <li>
+      <div class="time">1:00</div>
+      <div><p class="what">Collect training data. On the actual field.</p>
+      <p class="why">Two hundred to four hundred frames, ball at near, middle and far distances, ball against the wall, ball next to the other robot, ball in shadow. Under the room's real lights. Not on your table. See the lighting warning in section 04.</p></div>
+    </li>
+    <li>
+      <div class="time">1:45</div>
+      <div><p class="what">Train FOMO. Integrate as an alternative, not a replacement.</p>
+      <p class="why">The model becomes a second detector behind the same interface. One config flag switches between color and model. You must be able to fall back in five seconds without editing code.</p></div>
+    </li>
+    <li>
+      <div class="time">2:45</div>
+      <div><p class="what">A/B on the field. Keep whichever actually wins.</p>
+      <p class="why">Ten runs each from the same starting position. Count successful ball acquisitions. Do not keep the model because it is more impressive. Keep it because it scored more.</p></div>
+    </li>
+    <li>
+      <div class="time">3:15</div>
+      <div><p class="what">Scrimmage. Full five minutes, twice, back to back.</p>
+      <p class="why">This is where you find the thermal problems, the battery sag, and the one state your machine gets stuck in. A five-minute match is a long time for a robot that has only ever been tested for thirty seconds.</p></div>
+    </li>
+    <li class="hot">
+      <div class="time">3:45</div>
+      <div><p class="what">CODE FREEZE. Charge everything.</p>
+      <p class="why">From here, config values only. Every tournament is lost by the team that shipped one more feature at 3:55. Batteries on charge, spare cable found, laptop plugged in, the working build committed or copied somewhere you can restore it from.</p></div>
+    </li>
+    <li>
+      <div class="time">4:00</div>
+      <div><p class="what">Tournament. One person owns the robot, one owns the clock.</p>
+      <p class="why">Between rounds: batteries, wheel debris, camera lens wiped. And if you are allowed to change config between rounds, that is your in-match adaptation weapon. Ask at 9:15.</p></div>
+    </li>
+    <li>
+      <div class="time">6:00</div>
+      <div><p class="what">Networking. The part with the longest tail.</p>
+      <p class="why">The trophy is today. The relationships are next year. See Gordon's card.</p></div>
+    </li>
+  </ul>
+</section>
+
+<!-- ============ ARCHITECTURE ============ -->
+<section id="arch">
+  <div class="eyebrow">03 · Architecture</div>
+  <h2>Two brains, one job each</h2>
+  <p>The UNO Q is a genuinely unusual board and the whole design follows from understanding what it is: a Linux computer and a microcontroller bolted together, talking over an RPC channel Arduino calls the <strong>Bridge</strong>.</p>
+
+  <div class="scroller">
+  <table class="spec">
+    <tr><th>Linux side</th><td>Qualcomm Dragonwing QRB2210. Quad-core Arm Cortex-A53 at 2.0 GHz, Adreno GPU, dual ISP. 2 GB LPDDR4 (a 4 GB variant exists), 16 GB eMMC. Debian. <strong>This runs perception.</strong></td></tr>
+    <tr><th>MCU side</th><td>STM32U585, Cortex-M33 up to 160 MHz, 2 MB flash, 786 kB SRAM, FPU. Runs your Arduino sketch on Zephyr. <strong>This runs motors.</strong></td></tr>
+    <tr><th>Between them</th><td>Arduino Bridge, an RPC library. Python calls <code>Bridge.call("name")</code>, the sketch exposes handlers with <code>Bridge.provide("name", fn)</code>.</td></tr>
+    <tr><th>On board</th><td>Wi-Fi 5 dual band, Bluetooth 5.1, 8 × 13 LED matrix, 4 RGB LEDs, UNO headers, Qwiic, MIPI-CSI camera and MIPI-DSI display connectors.</td></tr>
+    <tr><th>Chassis</th><td>Hiwonder miniAuto. Mecanum wheels for 360° omnidirectional travel, 4-channel motor control, ultrasonic sensor, 4-channel line follower array.</td></tr>
+  </table>
+  </div>
+
+  <div class="warn">
+    <p><strong>Unverified, confirm on site.</strong> The stock retail miniAuto ships on an Arduino UNO R3 with an ESP32-S3 vision module. The event describes it as "powered by the Arduino UNO Q Platform," so the controller has been swapped for this build. Find out in the first ten minutes <em>which camera you actually have</em> and how it is attached, because that determines whether your vision code runs on the UNO Q's Linux side or streams over Wi-Fi from an ESP32. Those are very different programs.</p>
+  </div>
+
+  <h3>The architecture mistake to avoid</h3>
+  <p>The tempting design is to run the whole control loop in Python: read a frame, find the ball, compute wheel speeds, send four motor commands over the Bridge. Do not do this. You are putting a network-shaped hop inside your fastest loop, and when Python hitches, your robot keeps driving at its last commanded speed straight into a wall.</p>
+
+  <div class="edge">
+    <span class="tag">The pattern that wins</span>
+    <p><strong>Python sends intent. The MCU runs the loop.</strong> Perception publishes a target vector at roughly 20 Hz. The sketch runs its motor loop at 200 Hz and does the kinematics itself. Then add the piece that actually saves you: a <strong>watchdog</strong>. If no vector has arrived in 300 ms, the MCU stops trusting the Linux side and enters its own search behavior.</p>
+    <p>That watchdog is the difference between a robot that freezes when the model hiccups and a robot that shrugs and keeps hunting. Over five minutes, the model will hiccup.</p>
+  </div>
+
+<pre><code><span class="c"># --- Linux side (Python). Perception only. ---</span>
+<span class="k">from</span> arduino.app_bricks.video_object_detection <span class="k">import</span> VideoObjectDetection
+<span class="k">from</span> arduino.app_utils <span class="k">import</span> App, Bridge
+
+<span class="k">def</span> on_frame(detections):
+    ball = best(detections)              <span class="c"># highest-confidence "ball"</span>
+    <span class="k">if</span> ball <span class="k">is</span> <span class="k">None</span>:
+        Bridge.call(<span class="k">"no_ball"</span>); <span class="k">return</span>
+
+    <span class="c"># normalise to -1..1 so the sketch never sees pixels</span>
+    bearing = (ball.x - FRAME_W/2) / (FRAME_W/2)
+    size    = ball.h / FRAME_H           <span class="c"># proxy for distance</span>
+    Bridge.call(<span class="k">"ball"</span>, bearing, size, ball.confidence)
+
+<span class="c"># --- MCU side (sketch). Motors + watchdog. ---</span>
+<span class="c"># Bridge.provide("ball",    onBall);</span>
+<span class="c"># Bridge.provide("no_ball", onNoBall);</span>
+<span class="c"># loop(): if (millis() - lastBall > 300) enterSearch();</span>
+</code></pre>
+  <p style="font-size:.86rem;color:var(--ink-2)">Shape is right, exact brick class and field names must be checked against the App Lab example you are handed on the day. Names have moved between App Lab versions.</p>
+</section>
+
+<!-- ============ VISION ============ -->
+<section id="vision">
+  <div class="eyebrow">04 · Vision</div>
+  <h2>Build the dumb one first</h2>
+  <p>There is a strong pull at an AI hackathon to reach straight for the model. Resist it for ninety minutes. The correct order is color first, model second, because color gets you a scoring robot before lunch and the model might not work at all.</p>
+
+  <div class="grid two">
+    <div class="card">
+      <span class="tag">Path A · HSV threshold</span>
+      <h3>Ready in 45 minutes</h3>
+      <p>Convert the frame to HSV, threshold on the ball's hue, morphological open to kill speckle, take the largest contour, use its centroid as bearing and its area as distance.</p>
+      <ul class="plain">
+        <li><strong>Fast.</strong> Trivially real-time on a 2 GHz A53.</li>
+        <li><strong>Debuggable.</strong> You can see exactly why it failed.</li>
+        <li><strong>Tunable in 30 seconds</strong> when the lights change.</li>
+        <li><strong>Fragile</strong> to anything else on the field that shares the ball's hue. Check the opponents' robots and the floor.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag">Path B · Edge Impulse FOMO</span>
+      <h3>Ready in 90 minutes, if it goes well</h3>
+      <p>FOMO is MobileNetV2 with the head cut off and replaced by a per-region class probability map. It gives you centroids, not bounding boxes, at a fraction of the cost of a full detector.</p>
+      <ul class="plain">
+        <li><strong>Robust</strong> to lighting and clutter in a way color never is.</li>
+        <li><strong>Grayscale</strong> input is recommended and is cheaper.</li>
+        <li><strong>Start the learning rate at 0.001.</strong> This is the documented starting point and people lose an hour discovering it.</li>
+        <li><strong>Label centroids</strong>, not full boxes. Faster to annotate and it handles close objects better.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>FOMO's two limitations, and why they bite here specifically</h3>
+  <ul class="plain">
+    <li><strong>It assumes objects stay roughly the same size.</strong> FOMO is built for fixed-camera scenes. Your camera is on a moving robot, so the ball is huge at 10 cm and a few pixels at 2 m. If you only photograph the ball from one distance, you will only detect it at that distance. <strong>Deliberately vary distance across your training set</strong>, and weight it toward the mid and far range, because near the ball you barely need the model.</li>
+    <li><strong>It cannot separate overlapping centroids.</strong> One heat-map cell resolves to one class. Ball touching the opponent robot becomes one blob. That is the exact situation in a 1v1 scrum, so include those frames in training and make sure your state machine has a sane behavior when the ball merges with an obstacle.</li>
+  </ul>
+
+  <div class="warn">
+    <p><strong>The lighting trap that ends more teams than bad code.</strong> You will collect training data mid-morning. The tournament runs from 4pm to 6pm. If the room has windows, the light at 5pm is a different color temperature and a different intensity than the light at 1pm, and your model has never seen it. <strong>Schedule a second data-collection pass at 3pm</strong>, twenty frames minimum, and retrain or at least verify. Ten minutes then is worth more than any feature you could add instead.</p>
+  </div>
+
+  <h3>Deployment path, so you don't hunt for it at 2pm</h3>
+  <ol class="steps">
+    <li>Train in Edge Impulse Studio. Object detection, FOMO variant, learning rate 0.001, grayscale.</li>
+    <li>Export as <strong>Linux aarch64</strong> or <strong>Linux Arduino UNO Q (GPU)</strong>. You get an <code>.eim</code> file.</li>
+    <li>In App Lab, open the <em>Detect Objects on Camera</em> example and hit <strong>Copy and edit app</strong>. Do not start from a blank project.</li>
+    <li>Open the <strong>Video Object Detection</strong> brick, go to the <strong>AI models</strong> tab, link your Edge Impulse account, pick the model, download. It writes itself into <code>app.yaml</code>.</li>
+    <li>Run. If you are on an older App Lab, the model goes in <code>/home/arduino/.arduino-bricks/ei-models/</code> over SSH and you point at it with an env var. <strong>Check your App Lab version first</strong>, the two paths are completely different.</li>
+  </ol>
+  <p style="font-size:.86rem;color:var(--ink-2)">Requires a free Edge Impulse account and an Arduino account. Make both <em>before</em> you arrive if you are reading this in the car.</p>
+</section>
+
+<!-- ============ DRIVE ============ -->
+<section id="drive">
+  <div class="eyebrow">05 · Drive &amp; behavior</div>
+  <h2>Six states, and the sixth is the one that wins</h2>
+
+  <h3>Mecanum in one block</h3>
+  <p>Three inputs: <code>vx</code> strafe, <code>vy</code> forward, <code>w</code> rotate. Four outputs. Sign conventions depend on how the rollers are mounted, so spend ten minutes at 11am verifying each wheel individually rather than assuming.</p>
+<pre><code>fl = vy + vx + w
+fr = vy - vx - w
+rl = vy - vx + w
+rr = vy + vx - w
+<span class="c">// normalise so nothing exceeds full scale</span>
+m = max(1, max(|fl|,|fr|,|rl|,|rr|));  fl/=m; fr/=m; rl/=m; rr/=m;</code></pre>
+
+  <div class="edge">
+    <span class="tag">The move nobody else will make</span>
+    <p>Feed the ball's bearing into <code>vx</code>, not into <code>w</code>. A car-brained robot rotates to face the ball and then drives. A holonomic robot <strong>slides</strong> to it while already facing the goal. You arrive pre-aimed, and you never lose the ball off the edge of the frame during a turn, which is the most common way these robots lose track of things.</p>
+  </div>
+
+  <h3>The state machine</h3>
+  <div class="role"><div class="who">State 1</div><h3>SEARCH</h3><p>No ball in frame. Do <strong>not</strong> spin in place, which is the default everyone writes and it is worse than useless because a spinning robot has terrible motion blur. Rotate slowly while drifting in a widening arc. Bias the search toward where you last saw the ball.</p></div>
+  <div class="role"><div class="who">State 2</div><h3>APPROACH</h3><p>Ball visible, far. Drive at it, strafing to correct bearing, full speed. Proportional control on bearing is enough. Do not bother with a full PID here, you do not have time to tune the integral term and it will only wind up.</p></div>
+  <div class="role"><div class="who">State 3</div><h3>ALIGN</h3><p>Ball close. Slow down and strafe until the ball, you, and the goal are on a line. This is where mecanum pays you back. Cap the time you are allowed to sit in ALIGN at about 1.5 seconds, then shoot anyway. A robot that perfectionist-aligns forever loses to a robot that takes the shot.</p></div>
+  <div class="role"><div class="who">State 4</div><h3>STRIKE</h3><p>Full forward, committed, for a fixed short duration. Do not steer during the strike, you will curl off the ball.</p></div>
+  <div class="role" style="border-color:var(--gold)"><div class="who">State 5 · the one that wins</div><h3>RECOVER</h3><p>Most teams do not write this and it costs them matches. After a strike, back off deliberately, then reacquire. Without it, your robot keeps pushing and pins the ball against the wall, where it will happily stay for the remaining four minutes while the crowd watches. <strong>Any time you have been in contact with the ball for more than 2 seconds without the score changing, force a reverse.</strong></p></div>
+  <div class="role"><div class="who">State 6 · endgame</div><h3>TOUCH</h3><p>Clock under 60 seconds, score level. Abandon the goal. Tap, back off 15 cm, tap again. Maximise contact count for the tiebreak. Small, controlled, repeatable.</p></div>
+
+  <h3>Two more behaviors worth the twenty minutes</h3>
+  <ul class="plain">
+    <li><strong>Stuck detection.</strong> Commanded speed high, and yet nothing in the frame is changing. You are against a wall or on another robot. Reverse and rotate 90°. Without this, one bad contact ends your match at minute two.</li>
+    <li><strong>Goal-side positioning.</strong> In a 1v1, "defense" just means being between the ball and your own goal. If the ball is in your defensive third, approach it from the goal side rather than the nearest side. It costs half a second and it means every touch you make pushes the ball the right way.</li>
+  </ul>
+</section>
+
+<!-- ============ QUESTIONS ============ -->
+<section id="questions">
+  <div class="eyebrow">06 · Reconnaissance</div>
+  <h2>Eight questions, asked at 9:15</h2>
+  <p>Ask these of an organizer before the talks start, while they are still relaxed. Write the answers down. Every one of them changes a design decision, and every one is free.</p>
+  <ol class="q">
+    <li><strong>The ball.</strong> What color, what size, what material? Is it passive or does it emit infrared? Matte or glossy? Glossy balls have specular highlights that wreck a naive HSV threshold.</li>
+    <li><strong>The field.</strong> Dimensions, surface, wall height, goal width. Is the floor a color that collides with the ball's color?</li>
+    <li><strong>The light.</strong> Overhead only, or windows? This decides whether your 1pm training data survives to 5pm.</li>
+    <li><strong>Touching the robot.</strong> Can you handle it mid-match? What triggers a restart, who places the ball, and where?</li>
+    <li><strong>The tiebreak, precisely.</strong> How is a "touch" defined and who counts it, a human or a sensor? If a human is counting, visible contact matters more than clever contact.</li>
+    <li><strong>Between rounds.</strong> Can you reflash code or change config between matches? If yes, you have an adaptation weapon and you should build a config file for it now.</li>
+    <li><strong>The camera.</strong> Which one is on the robot, and is it on the UNO Q's MIPI-CSI, a USB port, or a separate Wi-Fi module? This one determines your entire software architecture.</li>
+    <li><strong>Scoring beyond goals.</strong> How exactly are celebration bonus points awarded and by whom? If it is judged by a human, make it big and legible from three meters.</li>
+  </ol>
+</section>
+
+<!-- ============ ROLES ============ -->
+<section id="roles">
+  <div class="eyebrow">07 · The team</div>
+  <h2>Four roles, no crowding</h2>
+  <p>The failure mode of every hackathon team is four people around one laptop watching one person type. Claim these out loud in the first ten minutes and re-check at 1pm.</p>
+
+  <div class="grid two">
+    <div class="card"><span class="tag">Role 01</span><h3>Drive</h3><p>Owns motors, kinematics, the state machine, and the watchdog. Their success metric at noon: the robot moves in all four directions on command and never runs away.</p></div>
+    <div class="card"><span class="tag">Role 02</span><h3>Vision</h3><p>Owns the camera, the HSV baseline, then the dataset and the model. Their metric at noon: a live frame on screen with the ball circled.</p></div>
+    <div class="card"><span class="tag">Role 03</span><h3>Field</h3><p>Owns testing, batteries, and the log of what actually happened. Runs every trial ten times and writes down the score. This is the role teams skip and it is the one that tells you the truth.</p></div>
+    <div class="card"><span class="tag">Role 04</span><h3>Coach</h3><p>Owns the rules, the clock, the celebration, the questions to organizers, and the call to cut a feature. Does not type. Sees the whole board. <a href="./gordon.html">This is Gordon's seat.</a></p></div>
+  </div>
+
+  <div class="warn"><p><strong>One shared rule.</strong> Nobody edits the same file as anybody else. Agree on the interface between vision and drive in the first hour, in writing, and then work behind it independently. The interface here is three numbers: bearing, size, confidence. That is the whole contract and it fits on a sticky note.</p></div>
+</section>
+
+<!-- ============ FAILURE ============ -->
+<section id="fail">
+  <div class="eyebrow">08 · Pre-mortem</div>
+  <h2>How this goes wrong</h2>
+  <p>Written now, at full calm, so that at 3pm you recognise it instead of discovering it.</p>
+  <ul class="check">
+    <li><strong>You spent all day on the model and never made the robot move well.</strong> The most common failure at AI events. Mitigation: the noon floor checkpoint is not negotiable.</li>
+    <li><strong>The model works on your table and fails on the field.</strong> Different light, different background, different distances. Mitigation: collect on the field, at two different times of day.</li>
+    <li><strong>One wheel is wired backwards and you find out at 4pm.</strong> Mitigation: verify each wheel individually at 11am, before anything else is layered on top.</li>
+    <li><strong>The robot pins the ball on the wall and the match dies 0-0.</strong> Mitigation: the RECOVER state and the 2-second contact timer.</li>
+    <li><strong>Battery sag halfway through match three.</strong> A robot that behaves differently at 60% charge is a robot you have not tested. Mitigation: run one full scrimmage on a half-charged pack and know what it does.</li>
+    <li><strong>You shipped one more feature at 3:55.</strong> Mitigation: the freeze is 3:45 and the coach enforces it against everyone including themselves.</li>
+    <li><strong>Nobody knows what the tiebreak rule actually says.</strong> Mitigation: question 5, asked at 9:15.</li>
+    <li><strong>The team is four strangers and never agreed who decides.</strong> Mitigation: name the coach in the first ten minutes. Ties go to them, quickly, so the day keeps moving.</li>
+  </ul>
+</section>
+
+<footer>
+  <p><strong>Sources.</strong> Arduino UNO Q hardware documentation; Edge Impulse FOMO documentation and the App Lab deployment guide; Arduino App Lab Bricks examples and the Tech Explorations UNO Q Bridge walkthrough; Hiwonder miniAuto product documentation; RoboCupJunior Soccer rules and beginners' guide; published hackathon judging and strategy write-ups. The event's own agenda and rules as circulated by AI LA.</p>
+  <p><strong>Not verified.</strong> The Cup's date, venue and exact rules are not publicly indexed. AI LA has run its Physical AI robot-soccer series at Supplyframe DesignLab, 30 E Del Mar Blvd, Pasadena, but treat that as a lead and not a fact. Every "confirm on site" note in this document is there because I could not confirm it from here.</p>
+  <nav class="nav">
+    <a href="./" class="on">Match Plan</a>
+    <a href="./gordon.html">Gordon's Card</a>
+  </nav>
+</footer>
+
+</div>
+</body>
+</html>
